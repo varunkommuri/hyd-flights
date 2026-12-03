@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Tiny HYD</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#dfe6ea;font:15px/1.45 Inter,system-ui,sans-serif;color:#1c1f24}
+#map{position:fixed;inset:0}
+#fog{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 55%,rgba(226,233,238,0) 34%,rgba(226,233,238,.97) 60%);opacity:0;transition:opacity .3s}
+.card{position:fixed;left:12px;top:12px;width:min(380px,calc(100vw - 92px));background:#fff;border-radius:18px;box-shadow:0 6px 24px rgba(0,0,0,.14);padding:16px 18px 8px;z-index:5;max-height:calc(100vh - 24px);overflow:auto}
+.card.min{display:none}
+.hd{display:flex;align-items:center;gap:10px}
+.hd h1{font:600 18px Inter;margin:0;flex:1}
+.ib{width:40px;height:40px;border:0;background:none;border-radius:10px;cursor:pointer;display:grid;place-items:center;color:#333}
+.ib:hover{background:#f1f3f5}
+.ib svg{width:22px;height:22px}
+#tog{position:fixed;top:12px;left:calc(min(380px,100vw - 92px) + 22px);width:46px;height:56px;background:#fff;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.14);z-index:5}
+#tog.min{left:12px}
+.blurb{color:#5b6068;margin:8px 0 6px}
+.blurb a{color:inherit}
+.row{display:flex;align-items:center;justify-content:space-between;width:100%;padding:13px 0;border:0;background:none;font:inherit;color:#2a2e34;cursor:pointer;border-top:1px solid #f0f1f3;text-align:left}
+.row span:last-child{color:#9aa0a8}
+.stat{display:flex;gap:8px;align-items:center;font-size:13px;color:#5b6068;padding:6px 0 10px}
+.dot{width:8px;height:8px;border-radius:50%;background:#f5b400;flex:none}
+.dot.on{background:#22c55e}
+#q{width:100%;font:16px Inter;padding:10px 12px;border:1px solid #dde1e6;border-radius:10px;margin:8px 0}
+.li{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid #f0f1f3;cursor:pointer}
+.li b{font-weight:600}.li small{color:#7a8089}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:8px 0 12px}
+dt{color:#7a8089}dd{margin:0;font-weight:600;text-align:right}
+.mono{font:13px ui-monospace,Menlo,monospace;background:#f5f6f8;border-radius:8px;padding:8px 10px;overflow-wrap:anywhere;margin:6px 0 10px}
+.attr p{margin:6px 0;color:#5b6068;font-size:14px}.attr a{color:#1c1f24}
+#sheet{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);width:min(440px,calc(100vw - 24px));background:#fff;border-radius:18px;box-shadow:0 8px 30px rgba(0,0,0,.18);z-index:6;display:none;overflow:hidden}
+#sheet.on{display:block}
+#ph{width:100%;height:150px;object-fit:cover;display:none;background:#eef0f2}
+.sb{padding:14px 16px 16px}
+.sh{display:flex;align-items:center;gap:10px}
+.sw{width:14px;height:14px;border-radius:4px;flex:none}
+#scs{font:800 22px Inter;flex:1}
+#sroute{font-size:15px;color:#3a3f46;margin:2px 0 6px}
+.sg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.sg div{background:#f5f6f8;border-radius:10px;padding:8px}
+.sg small{display:block;color:#7a8089;font-size:12px}.sg b{font-size:14px}
+.ac{pointer-events:auto;cursor:pointer}
+.ac svg{display:block;transition:filter .3s}
+.lb{font:800 13px Inter;color:#1c1f24;letter-spacing:.01em;font-style:italic;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff,0 0 4px #fff;pointer-events:none;white-space:nowrap;transform:translateY(-22px)}
+.lb.sel{color:#0b57d0}
+#tvbar{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:rgba(20,22,26,.8);color:#fff;border-radius:99px;padding:8px 14px;font-weight:600;z-index:7;display:none;cursor:pointer}
+.maplibregl-ctrl-attrib{font-size:11px}
+@media(max-width:600px){#ph{height:120px}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="fog"></div>
+<button id="tog" class="ib" aria-label="Hide panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 6l-6 6 6 6"/></svg></button>
+<div class="card" id="card">
+  <div class="hd"><button class="ib" id="back" style="display:none" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 6l-6 6 6 6"/></svg></button><h1 id="ttl">Tiny HYD</h1><button class="ib" id="sbtn" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button></div>
+  <div id="view"></div>
+</div>
+<div id="tvbar">TV Mode · tap to exit</div>
+<div id="sheet"><img id="ph" alt=""><div class="sb">
+  <div class="sh"><span class="sw" id="ssw"></span><span id="scs">—</span><button class="ib" id="sx" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="sal" style="color:#5b6068"></div><div id="sroute"></div>
+  <div class="sg"><div><small>Aircraft</small><b id="stype">—</b></div><div><small>Registration</small><b id="sreg">—</b></div><div><small>Status</small><b id="sst">—</b></div><div><small>Altitude</small><b id="salt">—</b></div><div><small>Speed</small><b id="sspd">—</b></div><div><small>Squawk</small><b id="ssq">—</b></div></div>
+</div></div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+{
+const LAT0=17.2313,LON0=78.4299,ELEV=2024,KT=1.94384;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const AL={IGO:['IndiGo','#25348f'],AIC:['Air India','#c8102e'],AXB:['Air India Express','#e4611c'],AKJ:['Akasa Air','#f26b21'],SEJ:['SpiceJet','#d6202a'],UAE:['Emirates','#d71a21'],QTR:['Qatar Airways','#5c0632'],ETD:['Etihad Airways','#b08d57'],FDB:['flydubai','#0b3d91'],SIA:['Singapore Airlines','#f0a41c'],BAW:['British Airways','#1a3d8f'],DLH:['Lufthansa','#0a1d3d'],ABY:['Air Arabia','#d5212e'],OMA:['Oman Air','#6b4c2a'],GFA:['Gulf Air','#a5825b'],SVA:['Saudia','#1e6b52'],KAC:['Kuwait Airways','#1b4f9c'],ALK:['SriLankan Airlines','#1f4e9c'],THA:['Thai Airways','#5b2a86'],MAS:['Malaysia Airlines','#00205b'],LLR:['Alliance Air','#c8102e'],SDG:['Star Air','#1b2a6b'],FDX:['FedEx','#4d148c'],BDA:['Blue Dart','#1b3f95'],AXM:['AirAsia','#e1251b'],UPS:['UPS','#5a3b1c'],ETH:['Ethiopian Airlines','#078930'],CPA:['Cathay Pacific','#006564'],IAD:['AIX Connect','#e4611c'],FZA:['Fly91','#0a7a8a'],VTI:['Vistara','#5a2a4a'],QJE:['QuikJet Cargo','#2b4a8b']};
+const TY={A20N:['Airbus A320neo',37.6],A320:['Airbus A320',37.6],A21N:['Airbus A321neo',44.5],A321:['Airbus A321',44.5],A319:['Airbus A319',33.8],B738:['Boeing 737-800',39.5],B38M:['Boeing 737 MAX 8',39.5],B39M:['Boeing 737 MAX 9',42.2],B737:['Boeing 737-700',33.6],AT76:['ATR 72-600',27.2,1],AT75:['ATR 72-500',27.2,1],AT72:['ATR 72',27.2,1],DH8D:['Dash 8-400',32.8,1],B788:['Boeing 787-8',56.7],B789:['Boeing 787-9',62.8],B77W:['Boeing 777-300ER',73.9],B77L:['Boeing 777-200LR',63.7],B772:['Boeing 777-200',63.7],A359:['Airbus A350-900',66.8],A35K:['Airbus A350-1000',73.8],A333:['Airbus A330-300',63.7],A332:['Airbus A330-200',58.8],A388:['Airbus A380',72.7],B744:['Boeing 747-400',70.7],B748:['Boeing 747-8',76.3],B763:['Boeing 767-300',54.9],C208:['Cessna Caravan',11.5,1],B350:['King Air 350',14.2,1],PC12:['Pilatus PC-12',14.4,1]};
+const airline=cs=>AL[(cs||'').slice(0,3)]||null;
+const tyInfo=t=>TY[t]||[t||'Unknown',38];
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+/* ---------- map ---------- */
+let map;try{if(!window.maplibregl)throw new Error('no maplibre');map=new maplibregl.Map({container:'map',center:[78.4300,17.2365],zoom:14.3,pitch:52,bearing:-18,maxPitch:70,attributionControl:{compact:true},
+ style:{version:8,sources:{sat:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:19,attribution:'Imagery © Esri, Maxar, Earthstar Geographics · © OpenStreetMap contributors'}},
+ layers:[{id:'bg',type:'background',paint:{'background-color':'#dfe6ea'}},{id:'sat',type:'raster',source:'sat',paint:{'raster-saturation':-0.2,'raster-brightness-max':0.97,'raster-contrast':0.08}}]}});
+}catch(e){map=null;document.getElementById('map').innerHTML='<p style="padding:120px 24px;text-align:center;color:#5b6068">The 3D map could not start here. Open this page from its website link to see the live airport.</p>'}
+if(map)map.on('zoom',()=>{$('fog').style.opacity=Math.max(0,Math.min(1,(12.6-map.getZoom())/1.4))});
+
+/* OSM airport geometry + buildings, fetched in the visitor's browser */
+async function loadOSM(){const q='[out:json][timeout:40];(way["aeroway"](17.200,78.380,17.265,78.485);way["building"](17.212,78.392,17.262,78.475););out geom;';
+ for(const ep of['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter']){
+  try{const r=await fetch(ep,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});if(!r.ok)continue;return toGeo(await r.json())}catch(e){}}return null}
+function toGeo(j){const fs=[];for(const e of j.elements||[]){if(e.type!=='way'||!e.geometry)continue;const c=e.geometry.map(p=>[p.lon,p.lat]),t=e.tags||{};
+ const closed=c.length>3&&c[0][0]===c[c.length-1][0]&&c[0][1]===c[c.length-1][1];
+ const kind=t.aeroway||(t.building?'building':'other');
+ let h=parseFloat(t.height)||(t['building:levels']?parseFloat(t['building:levels'])*3.6:0)||(kind==='terminal'?24:kind==='hangar'?18:t.building?8:0);
+ const lineKinds=['runway','taxiway','taxilane','stopway','parking_position'];
+ if(closed&&!lineKinds.includes(kind))fs.push({type:'Feature',properties:{kind,h,bld:!!t.building||kind==='terminal'||kind==='hangar'||kind==='tower'},geometry:{type:'Polygon',coordinates:[c]}});
+ else fs.push({type:'Feature',properties:{kind,ref:t.ref||''},geometry:{type:'LineString',coordinates:c}})}
+ return{type:'FeatureCollection',features:fs}}
+if(map)map.on('load',async()=>{const g=await loadOSM();if(!g)return;
+ map.addSource('osm',{type:'geojson',data:g});
+ map.addLayer({id:'apron',type:'fill',source:'osm',filter:['==',['get','kind'],'apron'],paint:{'fill-color':'#f2d2b0','fill-opacity':.42}});
+ map.addLayer({id:'rwy',type:'line',source:'osm',filter:['==',['get','kind'],'runway'],paint:{'line-color':'#2fd38a','line-opacity':.55,'line-width':['interpolate',['exponential',2],['zoom'],12,4,17,140],'line-gap-width':0}});
+ map.addLayer({id:'rwyc',type:'line',source:'osm',filter:['==',['get','kind'],'runway'],paint:{'line-color':'#3b3e44','line-width':['interpolate',['exponential',2],['zoom'],12,2.4,17,95]}});
+ map.addLayer({id:'twy',type:'line',source:'osm',filter:['in',['get','kind'],['literal',['taxiway','taxilane']]],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ffd23f','line-width':['interpolate',['linear'],['zoom'],12,.6,17,3.2]}});
+ map.addLayer({id:'stand',type:'line',source:'osm',filter:['==',['get','kind'],'parking_position'],paint:{'line-color':'#ffd23f','line-width':1.2,'line-dasharray':[2,1]}});
+ map.addLayer({id:'bld',type:'fill-extrusion',source:'osm',filter:['==',['get','bld'],true],paint:{'fill-extrusion-color':['match',['get','kind'],'terminal','#f7f5f0','hangar','#e9ecef','#efe9df'],'fill-extrusion-height':['get','h'],'fill-extrusion-opacity':.92,'fill-extrusion-vertical-gradient':true}})});
+
+/* ---------- live traffic: fused from several free ADS-B feeds ---------- */
+const FEEDS=[['adsb.lol',`https://api.adsb.lol/v2/point/${LAT0}/${LON0}/40`],['adsb.fi',`https://opendata.adsb.fi/api/v2/lat/${LAT0}/lon/${LON0}/dist/40`],['airplanes.live',`https://api.airplanes.live/v2/point/${LAT0}/${LON0}/40`]];
+const ac=new Map();let okFeeds=[];
+async function poll(){const now=performance.now();const res=await Promise.allSettled(FEEDS.map(([n,u])=>fetch(u,{cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject()).then(j=>[n,j])));
+ okFeeds=[];for(const r of res){if(r.status!=='fulfilled')continue;const [n,j]=r.value;okFeeds.push(n);
+  for(const a of(j.ac||j.aircraft||[])){if(a.lat==null)continue;const t=now-(a.seen_pos||0)*1000,o=ac.get(a.hex);if(o&&o.t>=t)continue;
+   const ground=a.alt_baro==='ground';const v=o||{id:a.hex,dlat:a.lat,dlon:a.lon};
+   Object.assign(v,{cs:(a.flight||'').trim(),reg:a.r||v.reg||'',type:a.t||v.type||'',lat:a.lat,lon:a.lon,ground,alt:ground?ELEV:(typeof a.alt_baro==='number'?a.alt_baro:(a.alt_geom||ELEV)),gs:a.gs||0,trk:a.track??a.true_heading??v.trk??0,vr:a.baro_rate??a.geom_rate??0,sq:a.squawk||'',t});ac.set(a.hex,v)}}
+ for(const [k,o] of ac)if(now-o.t>60000){o.m?.remove();o.lm?.remove();ac.delete(k)}
+ if(view==='home')render()}
+poll();setInterval(poll,5000);
+
+/* ---------- aircraft drawing (DOM markers lying flat on the map) ---------- */
+const planeSVG=(col,turbo)=>`<svg viewBox="0 0 100 100" width="40" height="40">
+<path d="${turbo?'M45 40 L45 16 C45 9 47 4 50 4 C53 4 55 9 55 16 L55 40 L96 42 L96 50 L55 50 L54 80 L64 88 L64 93 L50 90 L36 93 L36 88 L46 80 L45 50 L4 50 L4 42Z':'M45 40 L45 16 C45 9 47 4 50 4 C53 4 55 9 55 16 L55 40 L95 60 L95 66 L55 57 L54 80 L65 89 L65 94 L50 91 L35 94 L35 89 L46 80 L45 57 L5 66 L5 60Z'}" fill="#fbfbfa" stroke="#7d8793" stroke-width="1.3" stroke-linejoin="round"/>
+<path d="M54 80 L65 89 L65 94 L50 91 L35 94 L35 89 L46 80Z" fill="${col}"/><rect x="48.6" y="70" width="2.8" height="22" rx="1.2" fill="${col}"/>
+<path d="M47 9 C48 7 52 7 53 9 L53 12 L47 12Z" fill="#5a6470"/>
+${turbo?'<rect x="27" y="36" width="5" height="12" rx="2" fill="#9aa4af"/><rect x="68" y="36" width="5" height="12" rx="2" fill="#9aa4af"/>':'<rect x="28" y="44" width="6" height="11" rx="2.5" fill="#aab3bd"/><rect x="66" y="44" width="6" height="11" rx="2.5" fill="#aab3bd"/>'}</svg>`;
+let sel=null,follow=null,lastZ=-1;
+function ensureMarker(o){if(o.m)return;const al=airline(o.cs),ti=tyInfo(o.type);
+ const el=document.createElement('div');el.className='ac';el.innerHTML=planeSVG(al?al[1]:'#6b7280',!!ti[2]);el.onclick=e=>{e.stopPropagation();select(o.id,true)};
+ o.m=new maplibregl.Marker({element:el,rotationAlignment:'map',pitchAlignment:'map'}).setLngLat([o.dlon,o.dlat]).addTo(map);
+ const lb=document.createElement('div');lb.className='lb';lb.textContent=o.cs||o.reg||o.id;o.lel=lb;
+ o.lm=new maplibregl.Marker({element:lb,anchor:'bottom'}).setLngLat([o.dlon,o.dlat]).addTo(map)}
+function sizeFor(o){const mpp=156543.03*Math.cos(o.dlat*Math.PI/180)/2**map.getZoom(),agl=Math.max(0,o.alt-ELEV);
+ return Math.max(16,Math.min(160,tyInfo(o.type)[1]/mpp*1.35))*(1+Math.min(agl/12000,.6))}
+let last=performance.now();
+function frame(t){if(!map){requestAnimationFrame(frame);return}const dt=Math.min(.2,(t-last)/1000);last=t;const z=map.getZoom(),zc=Math.abs(z-lastZ)>.01;if(zc)lastZ=z;
+ for(const o of ac.values()){ensureMarker(o);
+  const age=Math.min(o.ground?10:20,Math.max(0,(t-o.t)/1000)),m=o.gs/KT*age,r=o.trk*Math.PI/180;
+  const plat=o.lat+Math.cos(r)*m/110560,plon=o.lon+Math.sin(r)*m/(111320*Math.cos(o.lat*Math.PI/180));
+  const k=Math.min(1,dt*3),far=Math.abs(plat-o.dlat)+Math.abs(plon-o.dlon)>.03;
+  o.dlat=far?plat:o.dlat+(plat-o.dlat)*k;o.dlon=far?plon:o.dlon+(plon-o.dlon)*k;
+  o.m.setLngLat([o.dlon,o.dlat]).setRotation(o.trk);o.lm.setLngLat([o.dlon,o.dlat]);
+  const s=sizeFor(o),svg=o.m.getElement().firstChild;if(zc||!o.sz||Math.abs(o.sz-s)>1){o.sz=s;svg.setAttribute('width',s);svg.setAttribute('height',s);o.lel.style.transform=`translateY(-${s*.45}px)`}
+  const agl=Math.max(0,o.alt-ELEV),off=Math.min(40,agl/220+2);svg.style.filter=`drop-shadow(${off*.6}px ${off}px ${2+off/6}px rgba(0,0,0,${o.ground?.35:.22}))`;
+  o.lel.style.display=(z>12.3||!o.ground||o.id===sel)?'':'none';o.lel.classList.toggle('sel',o.id===sel)}
+ if(follow&&ac.has(follow)&&!map.isMoving()){const o=ac.get(follow);map.setCenter([o.dlon,o.dlat])}
+ if(sel&&ac.has(sel)&&t%500<20)fillSheet(ac.get(sel));
+ requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+if(map){map.on('dragstart',()=>{follow=null});map.on('click',()=>{if(!tv)closeSheet()})}
+
+/* ---------- status & details ---------- */
+function status(o){const agl=o.alt-ELEV;if(o.ground){if(o.gs<1.5)return'At stand';if(o.gs<40)return'Taxiing';return'On the runway'}
+ if(agl<9000&&o.vr<-250)return'On approach';if(agl<12000&&o.vr>250)return'Departing';return'Nearby'}
+const info=new Map();
+async function lookup(o){if(info.has(o.id))return info.get(o.id);const d={};info.set(o.id,d);
+ try{const j=await (await fetch(`https://api.adsbdb.com/v0/aircraft/${o.id}`)).json();const a=j?.response?.aircraft;if(a){d.type=a.type;d.maker=a.manufacturer;d.owner=a.registered_owner;d.reg=a.registration;d.photo=a.url_photo_thumbnail||a.url_photo}}catch(e){}
+ if(!d.type){try{const h=await (await fetch(`https://hexdb.io/api/v1/aircraft/${o.id}`)).json();if(h&&!h.status){d.type=h.Type;d.maker=h.Manufacturer;d.owner=h.RegisteredOwners;d.reg=h.Registration}}catch(e){}}
+ if(o.cs){try{const j=await (await fetch(`https://api.adsbdb.com/v0/callsign/${encodeURIComponent(o.cs)}`)).json();const f=j?.response?.flightroute;if(f){d.from=f.origin;d.to=f.destination;d.alname=f.airline?.name}}catch(e){}}
+ return d}
+function fillSheet(o){const al=airline(o.cs),d=info.get(o.id)||{};
+ $('scs').textContent=o.cs||o.reg||o.id;$('ssw').style.background=al?al[1]:'#6b7280';$('sal').textContent=d.alname||(al?al[0]:d.owner||'');
+ $('sroute').textContent=d.from&&d.to?`${d.from.iata_code||d.from.icao_code} ${d.from.municipality||''} → ${d.to.iata_code||d.to.icao_code} ${d.to.municipality||''}`:'';
+ $('stype').textContent=d.type?(d.maker?d.maker.split(' ')[0]+' ':'')+d.type:tyInfo(o.type)[0];$('sreg').textContent=d.reg||o.reg||'—';$('sst').textContent=status(o);
+ $('salt').textContent=o.ground?'Ground':`${(Math.round(o.alt/100)*100).toLocaleString('en-IN')} ft`;$('sspd').textContent=`${Math.round(o.gs)} kt`;$('ssq').textContent=o.sq||'—';
+ const ph=$('ph');if(d.photo&&ph.dataset.src!==d.photo){ph.dataset.src=d.photo;ph.src=d.photo;ph.style.display='block'}else if(!d.photo){ph.style.display='none';ph.removeAttribute('src');ph.dataset.src=''}}
+async function select(id,fly){const o=ac.get(id);if(!o)return;sel=id;$('sheet').classList.add('on');fillSheet(o);
+ if(fly&&map)map.easeTo({center:[o.dlon,o.dlat],zoom:Math.max(map.getZoom(),15),duration:800});
+ await lookup(o);if(sel===id)fillSheet(o);
+ const col=store.get('tinyhyd-col',{});const key=(info.get(id)?.type||tyInfo(o.type)[0]);if(key&&key!=='Unknown'){col[key]=(col[key]||0)+1;store.set('tinyhyd-col',col)}}
+function closeSheet(){sel=null;$('sheet').classList.remove('on')}
+$('sx').onclick=closeSheet;
+
+/* ---------- weather (METAR, Open-Meteo fallback) ---------- */
+let wx=null;
+async function loadWx(){try{const j=await (await fetch('https://aviationweather.gov/api/data/metar?ids=VOHS&format=json')).json();if(j&&j[0]){const m=j[0];wx={raw:m.rawOb,temp:m.temp,wdir:m.wdir,wspd:m.wspd,vis:m.visib,src:'NOAA METAR'};return}}catch(e){}
+ try{const j=await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${LAT0}&longitude=${LON0}&current=temperature_2m,wind_speed_10m,wind_direction_10m,visibility&wind_speed_unit=kn`)).json();const c=j.current;wx={temp:c.temperature_2m,wdir:c.wind_direction_10m,wspd:c.wind_speed_10m,vis:c.visibility!=null?Math.round(c.visibility/100)/10+' km':null,src:'Open-Meteo'}}catch(e){}}
+loadWx();setInterval(loadWx,600000);
+
+/* ---------- card views ---------- */
+let view='home',tv=false,tvTimer=null;
+function setView(v){view=v;$('back').style.display=v==='home'?'none':'grid';$('ttl').textContent={home:'Tiny HYD',search:'Search',details:'Airport details',attr:'Attribution',col:'Collection'}[v];render()}
+$('back').onclick=()=>setView('home');$('sbtn').onclick=()=>setView('search');
+function render(){const el=$('view');const n=ac.size;
+ if(view==='home'){el.innerHTML=`<p class="blurb">This is a small live model of Hyderabad’s Rajiv Gandhi International Airport. Planes are live, the airport is real. Tap any aircraft to see where it’s going.</p>
+  <div class="stat"><span class="dot ${okFeeds.length?'on':''}"></span>${okFeeds.length?`${n} aircraft · live from ${esc(okFeeds.join(', '))}`:'Connecting to ADS-B feeds…'}</div>
+  <button class="row" data-v="col"><span>Collection</span><span>›</span></button><button class="row" id="tvb"><span>TV Mode</span><span>›</span></button><button class="row" data-v="attr"><span>Attribution</span><span>›</span></button><button class="row" data-v="details"><span>Airport details</span><span>›</span></button>`;
+  el.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>setView(b.dataset.v));$('tvb').onclick=startTV}
+ else if(view==='search'){el.innerHTML=`<input id="q" placeholder="Flight, airline or registration" autocomplete="off"><div id="res"></div>`;const q=$('q');q.focus();
+  const run=()=>{const s=q.value.trim().toUpperCase();const list=[...ac.values()].filter(o=>!s||(o.cs+' '+o.reg+' '+(airline(o.cs)?.[0]||'')).toUpperCase().includes(s)).sort((a,b)=>(a.cs||'~').localeCompare(b.cs||'~')).slice(0,40);
+   $('res').innerHTML=list.map(o=>`<div class="li" data-id="${esc(o.id)}"><span><b>${esc(o.cs||o.reg||o.id)}</b> <small>${esc(airline(o.cs)?.[0]||'')}</small></span><small>${esc(status(o))}</small></div>`).join('')||'<p class="blurb">No aircraft match.</p>';
+   $('res').querySelectorAll('.li').forEach(d=>d.onclick=()=>select(d.dataset.id,true))};q.oninput=run;run()}
+ else if(view==='details'){const w=wx;const rw=w&&w.wdir!=null?((w.wdir>0&&w.wdir<=180)?'09R (landing east)':'27L (landing west)'):'—';
+  el.innerHTML=`<dl><dt>ICAO / IATA</dt><dd>VOHS / HYD</dd><dt>Elevation</dt><dd>2,024 ft</dd><dt>Runways</dt><dd>09R/27L 4,260 m<br>09L/27R 3,707 m</dd><dt>Likely in use</dt><dd>${esc(rw)}</dd>
+  <dt>Wind</dt><dd>${w?esc(`${w.wdir??'VRB'}° at ${Math.round(w.wspd)} kt`):'—'}</dd><dt>Temperature</dt><dd>${w?esc(Math.round(w.temp)+' °C'):'—'}</dd><dt>Visibility</dt><dd>${w&&w.vis!=null?esc(w.vis):'—'}</dd></dl>
+  ${w&&w.raw?`<div class="mono">${esc(w.raw)}</div>`:''}<p class="blurb" style="font-size:13px">Weather: ${esc(w?w.src:'loading…')}. The runway in use is a guess from the wind direction.</p>`}
+ else if(view==='attr'){el.innerHTML=`<div class="attr"><p>Aircraft: <a href="https://adsb.lol">adsb.lol</a>, <a href="https://adsb.fi">adsb.fi</a>, <a href="https://airplanes.live">airplanes.live</a> (ADS-B, fused).</p><p>Routes and aircraft: <a href="https://www.adsbdb.com">ADSBDB</a>, <a href="https://hexdb.io">HexDB</a>.</p><p>Weather: <a href="https://aviationweather.gov">NOAA Aviation Weather</a>, <a href="https://open-meteo.com">Open-Meteo</a>.</p><p>Map: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> via Overpass; imagery © Esri, Maxar, Earthstar Geographics.</p><p>Inspired by <a href="https://tinysfo.com">Tiny SFO</a> by Eliot Hertenstein. Not affiliated with GMR or RGIA.</p></div>`}
+ else if(view==='col'){const c=store.get('tinyhyd-col',{}),e=Object.entries(c).sort((a,b)=>b[1]-a[1]);
+  el.innerHTML=e.length?`<p class="blurb">Aircraft types you’ve tapped, saved in this browser.</p>`+e.map(([k,v])=>`<div class="li"><b>${esc(k)}</b><small>× ${esc(v)}</small></div>`).join(''):'<p class="blurb">Tap planes to start collecting aircraft types.</p>'}}
+setView('home');
+
+/* ---------- TV mode ---------- */
+function startTV(){tv=true;$('card').classList.add('min');$('tog').classList.add('min');$('tvbar').style.display='block';nextTV();tvTimer=setInterval(nextTV,14000)}
+function nextTV(){const c=[...ac.values()].filter(o=>!o.ground||o.gs>3).sort(()=>Math.random()-.5);const o=c[0]||[...ac.values()][0];if(!o)return;
+ follow=o.id;select(o.id,false);if(map)map.flyTo({center:[o.dlon,o.dlat],zoom:o.ground?16:13.5,pitch:62,bearing:(o.trk+200)%360,duration:2500})}
+function stopTV(){tv=false;clearInterval(tvTimer);follow=null;$('tvbar').style.display='none';$('card').classList.remove('min');$('tog').classList.remove('min');closeSheet()}
+$('tvbar').onclick=stopTV;
+$('tog').onclick=()=>{const m=$('card').classList.toggle('min');$('tog').classList.toggle('min',m);$('tog').firstChild.style.transform=m?'rotate(180deg)':''};
+}
+</script>
+</body>
+</html>
