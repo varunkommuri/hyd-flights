@@ -216,7 +216,8 @@ function buildAirport(ways){
  if(bestT){extra.terminalAt=bestT;const d=document.createElement('div');d.className='tag';d.innerHTML='<i></i>';d.append(document.createTextNode(bestT.name&&bestT.name.length<30?bestT.name:'Main Terminal'));labelsEl.appendChild(d);extra.tagEl=d;
   if(!userMoved){controls.target.set(bestT.x,0,bestT.z+120);setHome()}}
  geoMsg=''}
-async function loadGeometry(){const cached=store.get('tinyhyd-geo-v1',null);if(cached&&Date.now()-cached.at<7*864e5){buildAirport(cached.ways);return}
+async function loadGeometry(){try{const r=await fetch('vohs.json');if(r.ok){const j=await r.json();if(j.ways&&j.ways.length){buildAirport(j.ways);return}}}catch(e){}
+ const cached=store.get('tinyhyd-geo-v1',null);if(cached&&Date.now()-cached.at<7*864e5){buildAirport(cached.ways);return}
  const tryJson=async(u,o)=>{const r=await fetch(u,o);if(!r.ok)throw 0;return r.json()};
  let j=null;
  {const BB=`${latMin},${lonMin},${latMax},${lonMax}`;const q=`[out:json][timeout:25];(way["aeroway"](${BB});way["building"](${BB});way["amenity"="parking"](${BB});way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|service)$"](${BB}););out geom;`;
