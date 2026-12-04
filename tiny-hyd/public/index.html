@@ -203,7 +203,7 @@ function buildAirport(ways){
    const s=new THREE.Shape(P.map(([x,y])=>new THREE.Vector2(x,y)));
    let g;try{g=new THREE.ExtrudeGeometry(s,{depth:h,bevelEnabled:false});}catch(e){continue}g.rotateX(-Math.PI/2);
    const mesh=new THREE.Mesh(g,[kind==='terminal'?MAT.roof:MAT.roof,kind==='terminal'?MAT.glass:kind==='shed'?MAT.shed:MAT.office]);mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);
-   if(kind==='terminal'&&(!bestT||ar>bestT.ar)){const cx=P.reduce((s,p)=>s+p[0],0)/P.length,cy=P.reduce((s,p)=>s+p[1],0)/P.length;bestT={ar,x:cx,z:-cy,h,name:t.name}}
+   if(kind==='terminal'&&(!bestT||ar>bestT.ar)){let a=0,cx=0,cy=0;for(let i=0,j=P.length-1;i<P.length;j=i++){const f=P[j][0]*P[i][1]-P[i][0]*P[j][1];a+=f;cx+=(P[j][0]+P[i][0])*f;cy+=(P[j][1]+P[i][1])*f}cx/=3*a;cy/=3*a;bestT={ar,x:cx,z:-cy,h,name:t.name}}
    if(ar>1800){const xs=P.map(p=>p[0]),ys=P.map(p=>p[1]);const m=14,ok=(x,y)=>inPoly(x,y,P)&&inPoly(x+m,y,P)&&inPoly(x-m,y,P)&&inPoly(x,y+m,P)&&inPoly(x,y-m,P);let row=0;
     for(let y=Math.min(...ys)+m;y<Math.max(...ys)-m;y+=kind==='terminal'?9:14,row++)for(let x=Math.min(...xs)+m;x<Math.max(...xs)-m;x+=kind==='terminal'?12:18){if(!ok(x,y))continue;
      if(kind==='terminal'){if(row%4===3){if((x/12|0)%3===0)skyl.push(mtx(x,h+.6,-y,0))}else if(Math.random()<.85)solar.push(mtx(x,h+.5,-y,0))}else if(Math.random()<.12)units.push(mtx(x,h+1.2,-y,0))}
@@ -214,14 +214,13 @@ function buildAirport(ways){
  instanced(new THREE.BoxGeometry(1.2,.3,4),MAT.red,stops);instanced(new THREE.SphereGeometry(4,10,8),MAT.tree,trees);
  if(cars.length){const im=new THREE.InstancedMesh(new THREE.BoxGeometry(4.4,1.5,1.9),MAT.car,cars.length);cars.forEach((m,i)=>{im.setMatrixAt(i,m);im.setColorAt(i,carCols[i])});im.castShadow=true;scene.add(im)}
  if(bestT){extra.terminalAt=bestT;const d=document.createElement('div');d.className='tag';d.innerHTML='<i></i>';d.append(document.createTextNode(bestT.name&&bestT.name.length<30?bestT.name:'Main Terminal'));labelsEl.appendChild(d);extra.tagEl=d;
-  if(!userMoved){controls.target.set(bestT.x,0,bestT.z+180);setHome()}}
+  if(!userMoved){controls.target.set(bestT.x,0,bestT.z+120);setHome()}}
  geoMsg=''}
 async function loadGeometry(){const cached=store.get('tinyhyd-geo-v1',null);if(cached&&Date.now()-cached.at<7*864e5){buildAirport(cached.ways);return}
  const tryJson=async(u,o)=>{const r=await fetch(u,o);if(!r.ok)throw 0;return r.json()};
- let j=null;if(API!==null){try{j=await tryJson(API+'/api/geometry')}catch(e){}}
- if(!j){const BB=`${latMin},${lonMin},${latMax},${lonMax}`;const q=`[out:json][timeout:25];(way["aeroway"](${BB});way["building"](${BB});way["amenity"="parking"](${BB});way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|service)$"](${BB}););out geom;`;
-  try{const raw=await Promise.any(['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'].map(m=>tryJson(m,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}})));
-   j={ways:(raw.elements||[]).filter(e=>e.type==='way'&&e.geometry).map(e=>({t:e.tags||{},c:e.geometry.map(p=>[p.lon,p.lat])}))}}catch(e){}}
+ let j=null;
+ {const BB=`${latMin},${lonMin},${latMax},${lonMax}`;const q=`[out:json][timeout:25];(way["aeroway"](${BB});way["building"](${BB});way["amenity"="parking"](${BB});way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|service)$"](${BB}););out geom;`;
+  const direct=Promise.any(['https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'].map(m=>tryJson(m,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}}))).then(raw=>({ways:(raw.elements||[]).filter(e=>e.type==='way'&&e.geometry).map(e=>({t:e.tags||{},c:e.geometry.map(p=>[p.lon,p.lat])}))}));const server=API!==null?tryJson(API+'/api/geometry'):Promise.reject(0);try{j=await Promise.any([direct,server])}catch(e){}}
  if(!j||!j.ways){geoMsg='Airport model unavailable right now, retrying…';setTimeout(loadGeometry,20000);return}
  try{store.set('tinyhyd-geo-v1',{at:Date.now(),ways:j.ways})}catch(e){}
  buildAirport(j.ways)}
