@@ -1,30 +1,37 @@
-// Fuses several free ADS-B feeds server-side (they block direct browser calls).
-const LAT = 17.2313, LON = 78.4299, NM = 40;
-const FEEDS = [
-  ['adsb.lol', `https://api.adsb.lol/v2/point/${LAT}/${LON}/${NM}`],
-  ['adsb.fi', `https://opendata.adsb.fi/api/v2/lat/${LAT}/lon/${LON}/dist/${NM}`],
-  ['airplanes.live', `https://api.airplanes.live/v2/point/${LAT}/${LON}/${NM}`],
-];
-const get = (u) => fetch(u, { headers: { 'User-Agent': 'TinyHYD/1.0' }, signal: AbortSignal.timeout(6000) })
-  .then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
+// Answers as soon as the fastest primary feed returns; slower feeds fold into the
+// warm instance's cache and show up on the next poll. Parked planes come from stand memory.
+import { getStore } from '@netlify/blobs';
+import { PRIMARY, SECONDARY, merge } from '../../lib/feeds.mjs';
+
+const cache = new Map();          // hex -> aircraft (survives between invocations on a warm instance)
+const seenSources = {};           // feed name -> last success time
+let stands = { at: 0, data: null };
+
+async function standMemory() {
+  if (Date.now() - stands.at < 60000) return stands.data;
+  try { stands = { at: Date.now(), data: await getStore('tinyhyd').get('stands', { type: 'json' }) }; }
+  catch (e) { stands = { at: Date.now(), data: null }; }
+  return stands.data;
+}
 
 export default async () => {
-  const res = await Promise.allSettled(FEEDS.map(([n, u]) => get(u).then((j) => [n, j])));
-  const merged = new Map(), sources = [];
-  for (const r of res) {
-    if (r.status !== 'fulfilled') continue;
-    const [name, j] = r.value;
-    sources.push(name);
-    for (const a of j.ac || j.aircraft || []) {
-      if (a.lat == null || !a.hex) continue;
-      const o = merged.get(a.hex);
-      if (!o || (a.seen_pos ?? 99) < (o.seen_pos ?? 99)) merged.set(a.hex, { ...o, ...a });
-      else merged.set(a.hex, { ...a, ...o });
-    }
-  }
-  return new Response(JSON.stringify({ sources, ac: [...merged.values()] }), {
-    status: sources.length ? 200 : 502,
-    headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=0', 'Netlify-CDN-Cache-Control': 'public, max-age=3' },
+  const run = (f) => f().then((r) => { merge(cache, r); seenSources[r.name] = r.at; return r; });
+  const primary = PRIMARY.map(run), secondary = SECONDARY.map(run);
+  [...primary, ...secondary].forEach((p) => p.catch(() => {}));
+  let ok = true;
+  try { await Promise.any(primary); }
+  catch (e) { try { await Promise.any(secondary); } catch (e2) { ok = false; } }
+
+  const now = Date.now();
+  for (const [k, a] of cache) if (now - a.pos > 90000) cache.delete(k);
+  const mem = await standMemory();
+  const parked = mem && mem.planes ? Object.values(mem.planes).filter((p) => !cache.has(p.hex)) : [];
+  const ac = [...cache.values()].map((a) => ({ ...a, age: Math.max(0, (now - a.pos) / 1000) }));
+  const sources = Object.keys(seenSources).filter((n) => now - seenSources[n] < 30000);
+
+  return new Response(JSON.stringify({ now, sources, ac, parked }), {
+    status: ok || ac.length ? 200 : 502,
+    headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'Netlify-CDN-Cache-Control': 'public, max-age=2' },
   });
 };
 export const config = { path: '/api/live' };
